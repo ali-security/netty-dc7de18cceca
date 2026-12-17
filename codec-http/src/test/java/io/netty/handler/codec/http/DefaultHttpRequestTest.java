@@ -28,6 +28,7 @@ import java.util.function.LongFunction;
 import java.util.stream.Stream;
 
 import static io.netty.handler.codec.http.HttpHeadersTestUtils.of;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -194,9 +195,46 @@ public class DefaultHttpRequestTest {
     }
 
     @ParameterizedTest
+    @MethodSource("invalidUris")
+    void setUriMustRejectIllegalUrisByDefault(final String uri) {
+        final DefaultHttpRequest request = new DefaultHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/");
+        assertThrows(IllegalArgumentException.class, new Executable() {
+            @Override
+            public void execute() throws Throwable {
+                request.setUri(uri);
+            }
+        });
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidUris")
+    void setUriOnFullRequestMustRejectIllegalUrisByDefault(final String uri) {
+        final DefaultFullHttpRequest request =
+                new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/safe");
+        try {
+            assertThrows(IllegalArgumentException.class, new Executable() {
+                @Override
+                public void execute() throws Throwable {
+                    request.setUri(uri);
+                }
+            });
+            // A rejected URI must not have been stored.
+            assertEquals("/safe", request.uri());
+        } finally {
+            request.release();
+        }
+    }
+
+    @ParameterizedTest
     @MethodSource("validUris")
     void constructorMustAcceptValidUris(String uri) {
         new DefaultHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, uri);
+    }
+
+    @ParameterizedTest
+    @MethodSource("validUris")
+    void setUriMustAcceptValidUris(String uri) {
+        new DefaultHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/").setUri(uri);
     }
 
     @ParameterizedTest
@@ -217,6 +255,23 @@ public class DefaultHttpRequestTest {
     }
 
     @ParameterizedTest
+    @MethodSource("invalidMethods")
+    void setMethodMustRejectIllegalHttpMethodByDefault(final String method) {
+        final DefaultHttpRequest request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/");
+        assertThrows(IllegalArgumentException.class, new Executable() {
+            @Override
+            public void execute() throws Throwable {
+                request.setMethod(new HttpMethod("GET") {
+                    @Override
+                    public AsciiString asciiName() {
+                        return new AsciiString(method);
+                    }
+                });
+            }
+        });
+    }
+
+    @ParameterizedTest
     @MethodSource("validMethods")
     void constructorMustAcceptAllHttpMethods(final String method) {
         new DefaultHttpRequest(HttpVersion.HTTP_1_0, new HttpMethod("GET") {
@@ -227,6 +282,21 @@ public class DefaultHttpRequestTest {
         }, "/");
 
         new DefaultHttpRequest(HttpVersion.HTTP_1_0, new HttpMethod(method), "/");
+    }
+
+    @ParameterizedTest
+    @MethodSource("validMethods")
+    void setMethodMustAcceptAllHttpMethods(final String method) {
+        DefaultHttpRequest request = new DefaultHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/");
+
+        request.setMethod(new HttpMethod("GET") {
+            @Override
+            public AsciiString asciiName() {
+                return new AsciiString(method);
+            }
+        });
+
+        request.setMethod(new HttpMethod(method));
     }
 
     @Test
